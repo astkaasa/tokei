@@ -38,7 +38,7 @@ test("status, six period clicks and opt-in Cursor use the installed view", async
   const source = readFileSync(new URL("./tokei-tokens/main.js", import.meta.url), "utf8");
   const mod = new vm.SourceTextModule(source);
   const hosts = {
-    "gpui-kit": { View: class {}, div: element, svg: element },
+    "gpui-kit": { View: class {}, div: element, svg: element, image: element },
     "gpui-base": { h_flex: element, v_flex: element },
     "./python.js": { python: "python3" },
     herdr: { shared: k => values.get(k), setShared: (k, v) => values.set(k, v),

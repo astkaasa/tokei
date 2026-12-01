@@ -1,4 +1,4 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, exec, openOverlay, props, settings, shared, setShared, theme } from "herdr";
 import { python } from "./python.js";
@@ -26,9 +26,10 @@ const STATUS = { disabled: "未启用", login: "需登录 Cursor", unavailable: 
 const POPUP_WIDTH = 512, POPUP_HEIGHT = 354;
 
 function compact(n) {
-  for (const [scale, suffix] of [[1e9, "B"], [1e6, "M"], [1e3, "K"]]) {
-    if (n >= Number(scale)) return parseFloat((n / Number(scale)).toFixed(1)) + String(suffix);
-  }
+  const short = (scale, suffix) => parseFloat((n / scale).toFixed(1)) + suffix;
+  if (n >= 999950000) return short(1e9, "B");
+  if (n >= 999950) return short(1e6, "M");
+  if (n >= 1000) return short(1e3, "K");
   return String(n);
 }
 
@@ -53,7 +54,12 @@ function ink(bg, dark, light) {
   const luma = (hex >> 16) * 0.299 + ((hex >> 8) & 255) * 0.587 + (hex & 255) * 0.114;
   return luma >= 150 ? light : dark;
 }
-const icon = (asset, size, tint) => svg("icons/" + asset + ".svg").size(size).flex_none().text_color(tint);
+function icon(asset, size, tint) {
+  const path = "icons/" + asset + ".svg";
+  // Codex has a solid tile with a colored mark on top. A single SVG mask loses the mark.
+  const el = asset === "codex" ? image(path) : svg(path).text_color(tint);
+  return el.size(size).flex_none();
+}
 
 function reading(id) {
   const cursor = id === "cursor";
