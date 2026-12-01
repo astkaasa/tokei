@@ -61,6 +61,7 @@ from datetime import datetime, timedelta, date, timezone
 from pathlib import Path
 
 HOME = os.path.expanduser("~")
+_STATE_DIR = os.environ.get("TOKEI_STATE_DIR") or os.path.join(HOME, ".tokei")
 APPDATA = os.environ.get("APPDATA") or os.path.join(HOME, "AppData", "Roaming")
 LOCALAPPDATA = os.environ.get("LOCALAPPDATA") or os.path.join(HOME, "AppData", "Local")
 _IS_WINDOWS = os.name == "nt"
@@ -222,9 +223,9 @@ GROK_BOT_SECRET_PATHS = _path_candidates(
     os.path.join(HOME, ".config", "Grok Bot", "sand-secrets.json"))
 GROK_BOT_AUTH_MARKER = _expand_path(os.environ.get(
     "TOKEI_GROK_BOT_AUTH_MARKER",
-    os.path.join(HOME, ".tokei", "grok_bot_keychain_authorized")))
+    os.path.join(_STATE_DIR, "grok_bot_keychain_authorized")))
 DEEPSEEK_HARNESS_DIR = os.path.abspath(os.path.expanduser(os.environ.get(
-    "TOKEI_DSH_DECOMPRESSED_DIR", os.path.join(HOME, ".tokei", "cache", "dsh-sessions"))))
+    "TOKEI_DSH_DECOMPRESSED_DIR", os.path.join(_STATE_DIR, "cache", "dsh-sessions"))))
 # 与 Mac 端 DataLoader 的 TOKEI_DSH_DIR 一致：原始（未解压）会话目录。
 DEEPSEEK_HARNESS_RAW_DIR = os.path.abspath(os.path.expanduser(os.environ.get(
     "TOKEI_DSH_DIR", os.path.join(HOME, ".dsh", "sessions"))))
@@ -319,8 +320,8 @@ COPILOT_HOME = COPILOT_DIR
 GITHUB_COPILOT_HOME = COPILOT_DIR
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-_USER_DIR = os.path.join(HOME, ".tokei")
-if _IS_WINDOWS and os.path.isabs(os.environ.get("TOKEI_WINDOWS_STATE_DIR", "")):
+_USER_DIR = _STATE_DIR
+if not os.environ.get("TOKEI_STATE_DIR") and _IS_WINDOWS and os.path.isabs(os.environ.get("TOKEI_WINDOWS_STATE_DIR", "")):
     _USER_DIR = os.environ["TOKEI_WINDOWS_STATE_DIR"]
 
 def _writable_path(name):
@@ -1108,7 +1109,7 @@ import time as _time
 _LEGACY_SCAN_CACHE_FILE = os.path.join(
     _tempfile.gettempdir(), "_tokei_scan_cache.json")
 _SCAN_CACHE_DIR = os.environ.get("TOKEI_CACHE_DIR") or os.path.join(
-    HOME, ".tokei", "cache")
+    _STATE_DIR, "cache")
 _DEFAULT_SCAN_CACHE_FILE = os.path.join(
     _SCAN_CACHE_DIR, "scan_cache.json")
 _SCAN_CACHE_FILE = _DEFAULT_SCAN_CACHE_FILE
@@ -1166,7 +1167,7 @@ def _remove_codex_event_cache_dir():
 
 
 def _migrate_legacy_scan_cache():
-    if (_SCAN_CACHE_FILE != _DEFAULT_SCAN_CACHE_FILE
+    if (os.environ.get("TOKEI_STATE_DIR") or _SCAN_CACHE_FILE != _DEFAULT_SCAN_CACHE_FILE
             or os.path.exists(_SCAN_CACHE_FILE)
             or os.path.exists(os.path.join(_scan_shard_dir(), _SCAN_SHARD_MANIFEST))
             or not os.path.isfile(_LEGACY_SCAN_CACHE_FILE)):
@@ -1663,7 +1664,7 @@ def _save_scan_cache(cache):
 # 已接入来源标识的扫描器保留每个来源的日快照，缺失来源与新增来源可同时累计。
 # 仅有日汇总的旧数据保留无法归属的余额，不能反推升级前已丢失的调用明细。
 # 独立于 scan cache 的版本机制,永不因解析器/缓存升级而失效。
-_LEDGER_FILE = os.path.join(HOME, ".tokei", "ledger.json")
+_LEDGER_FILE = os.path.join(_STATE_DIR, "ledger.json")
 _LEDGER_VERSION = 1
 _LEDGER_FIELDS = ("in", "out", "cr", "cw", "reason", "cached", "cost")
 
@@ -6905,12 +6906,22 @@ def _gemini_cached_days(entry, path, zone, price_for, cache):
     return summary["days"]
 
 
-def scan_gemini(bounds, cache):
+def scan_gemini(bounds, cache, *, antigravity_only=False):
     _reprice_antigravity_ledger()
     ledger_touch("gemini")
     fc = cache.setdefault("gemini", {})
-    profiles = _gemini_profile_roots()
-    files = _gemini_session_files(profiles.values())
+    profiles = {} if antigravity_only else _gemini_profile_roots()
+    if antigravity_only:
+        roots = _path_candidates("TOKEI_ANTIGRAVITY_DIR", ANTIGRAVITY_DIR,
+                                 *(os.path.join(HOME, ".gemini", name, "conversations")
+                                   for name in ("antigravity", "antigravity-ide", "antigravity-acp")))
+        paths = list(_t3_antigravity_db_files())
+        for root in roots:
+            paths.extend(glob.iglob(os.path.join(glob.escape(root), "*.db")))
+        files = sorted({os.path.realpath(path) for path in paths if os.path.isfile(path)
+                        and os.path.basename(path).casefold() != "conversation_summaries.db"})
+    else:
+        files = _gemini_session_files(profiles.values())
 
     stale = set(fc)
     for path in files:
@@ -6936,7 +6947,8 @@ def scan_gemini(bounds, cache):
         fc[path] = parsed
         cache["_dirty"] = True
 
-    _remember_antigravity_quota_usage(fc, scan_cache=cache)
+    if not antigravity_only:
+        _remember_antigravity_quota_usage(fc, scan_cache=cache)
     for path in stale:
         fc.pop(path, None)
         cache["_dirty"] = True
@@ -8559,9 +8571,9 @@ def _cursor_boundary_overlap(previous, current):
     return 0
 
 
-def _fetch_cursor_usage_events(session, now=None):
+def _fetch_cursor_usage_events(session, now=None, *, start=None):
     now = now or datetime.now().astimezone()
-    start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    start = start or now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
     headers = {"Cookie": session["cookie"], "Origin": "https://cursor.com"}
     pages = []
     expected_total = None
@@ -19007,6 +19019,18 @@ def scan_claude_plan():
     return quota
 
 
+def _finish_local_scan(cache):
+    if cache.pop("_pricing_changed", False):
+        cache.pop("_pricing_changed_models", None)
+        cache.pop("_pricing_cost_multipliers", None)
+        cache["_pricing_fingerprint"] = _PRICING_FINGERPRINT
+        cache["_pricing_effective"] = _PRICING_EFFECTIVE
+        cache["_pricing_aliases"] = _OV_ALIASES
+        cache["_dirty"] = True
+    _save_scan_cache(cache)
+    ledger_flush()
+
+
 def compute(local_only=False, *, opencode_go_quota=False):
     return _scan_usage(local_only=local_only, opencode_go_quota=opencode_go_quota)
 
@@ -19052,15 +19076,7 @@ def _scan_usage(*, local_only, opencode_go_quota=False, project_cache_only=False
     copilot = _safe_scan("copilot", lambda: scan_copilot(bounds, cache), _empty_copilot, errors)
     _cache_dashboard_days(cache, _GEMINI_DAYS_CACHE_KEY, gm.get("days", {}))
     _cache_dashboard_days(cache, _GROK_DAYS_CACHE_KEY, gk.get("days", {}))
-    if cache.pop("_pricing_changed", False):
-        cache.pop("_pricing_changed_models", None)
-        cache.pop("_pricing_cost_multipliers", None)
-        cache["_pricing_fingerprint"] = _PRICING_FINGERPRINT
-        cache["_pricing_effective"] = _PRICING_EFFECTIVE
-        cache["_pricing_aliases"] = _OV_ALIASES
-        cache["_dirty"] = True
-    _save_scan_cache(cache)
-    ledger_flush()
+    _finish_local_scan(cache)
     if project_cache_only:
         # Project rows only need the local scan above. Keep the snapshot taken under the lock.
         return cache
@@ -19511,7 +19527,7 @@ def _recalc_costs(result):
             r["cost"] = round(total_cost, 6)
 
 
-_TOKEI_CONFIG = os.path.join(HOME, ".tokei", "config.json")
+_TOKEI_CONFIG = os.path.join(_STATE_DIR, "config.json")
 
 
 def _load_tokei_config():
@@ -19611,7 +19627,7 @@ def _write_configured_sync_snapshot(d):
         return False
     sync_dir = os.path.expanduser(cfg.get("sync_dir", ""))
     if not sync_dir:
-        sync_dir = os.path.join(HOME, ".tokei", "sync")
+        sync_dir = os.path.join(_STATE_DIR, "sync")
     device_id = cfg.get("device_id", "")
     if not _sync_snapshot_filename(device_id) or not os.path.isdir(sync_dir):
         return False
@@ -21626,9 +21642,9 @@ def _load_dashboard_cache():
 _QUOTA_CYCLE_HISTORY = 52
 _QUOTA_WEEK_HOURS = 7 * 24
 _QUOTA_SELF_DEVICE = "本机"
-_QUOTA_ANCHOR_FILE = os.path.join(HOME, ".tokei", "quota_cycles.json")
-_QUOTA_HISTORY_FILE = os.path.join(HOME, ".tokei", "quota_history.json")
-_ANTIGRAVITY_QUOTA_USAGE_FILE = os.path.join(HOME, ".tokei", "antigravity_quota_usage.json")
+_QUOTA_ANCHOR_FILE = os.path.join(_STATE_DIR, "quota_cycles.json")
+_QUOTA_HISTORY_FILE = os.path.join(_STATE_DIR, "quota_history.json")
+_ANTIGRAVITY_QUOTA_USAGE_FILE = os.path.join(_STATE_DIR, "antigravity_quota_usage.json")
 _ANTIGRAVITY_QUOTA_USAGE_LOCK = threading.Lock()
 # resets_in_seconds 是整秒截断的,同一个锚点读出来会有几秒抖动。
 _QUOTA_ANCHOR_JITTER = 120
@@ -21876,7 +21892,7 @@ def _quota_device_ledgers():
     peer_anchors = []
     cfg = _load_tokei_config() or {}
     sync_dir = (os.path.expanduser(cfg.get("sync_dir") or "")
-                or os.path.join(HOME, ".tokei", "sync"))
+                or os.path.join(_STATE_DIR, "sync"))
     own = _sync_snapshot_filename(cfg.get("device_id", "")) or ""
     try:
         names = sorted(os.listdir(sync_dir))
@@ -22464,7 +22480,7 @@ def _quota_cycle_specs(payload, devices, peer_anchors, now):
 
 
 def _recent_quota_detail_payload():
-    path = os.path.join(HOME, ".tokei", "last_usage.json")
+    path = os.path.join(_STATE_DIR, "last_usage.json")
     try:
         with open(path, encoding="utf-8") as f:
             age = datetime.now().timestamp() - os.fstat(f.fileno()).st_mtime

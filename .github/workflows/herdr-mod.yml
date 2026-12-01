@@ -1,0 +1,31 @@
+name: Herdr token mod
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/herdr-token-mod]
+    paths: ['herdr/**', 'usage.30s.py', 'tests/test_herdr_mod.py', '.github/workflows/herdr-mod.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: PYTHONPATH=tests python3 -m unittest test_herdr_mod.HerdrTokenTests
+      - run: node --experimental-vm-modules --test herdr/view.test.mjs
+      - name: Load the installed mod with Herdr 0.1.18
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://releases.herdr.dev/app/0.1.18
+          curl -fsSL --retry 2 "$base/manifest.json" -o manifest.json
+          asset=herdr-app-linux-x86_64.tar.gz
+          curl -fsSL --retry 2 "$base/$asset" -o "$asset"
+          jq -er '.targets["linux-x86_64"].sha256' manifest.json | awk -v file="$asset" '{ print $1, file }' | sha256sum -c -
+          tar -xzf "$asset"
+          export HERDR_APP_HOME="$RUNNER_TEMP/standalone-herdr"
+          python3 "$GITHUB_WORKSPACE/herdr/install.py"
+          xvfb-run -a ./herdr-app/herdr-app check "$HERDR_APP_HOME/mods/tokei-tokens"
