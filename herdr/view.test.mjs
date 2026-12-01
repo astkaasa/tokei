@@ -33,6 +33,7 @@ test("status, six period clicks and opt-in Cursor use the installed view", async
   let overlay = null, checks = true;
   const cx = { notify() {}, timer: { every() {} }, spawn(fn) { tasks.push(fn(cx)); } };
   const rows = { codex: { counts: { today: 1234, yesterday: 2, week: 3, last_week: 4, month: 5, year: 6 } } };
+  rows.agy = { counts: { today: 0 } };
   const source = readFileSync(new URL("./tokei-tokens/main.js", import.meta.url), "utf8");
   const mod = new vm.SourceTextModule(source);
   const hosts = {
@@ -60,7 +61,14 @@ test("status, six period clicks and opt-in Cursor use the installed view", async
     walk(view.render(), x => { if (typeof x === "string") labels.push(x); else if (x.key) ids[x.key] = x; });
     return { ids, labels };
   };
+  const row = values.get("tokei-tokens.local").rows.codex;
   const status = render(bar);
+  assert.ok(status.labels.includes("0"));
+  assert.ok(status.labels.includes("…"));
+  assert.ok(status.labels.includes("—"));
+  row.status = "stale";
+  assert.ok(render(bar).labels.includes("≈1K"));
+  delete row.status;
   assert.ok(status.labels.includes("1K"));
   status.ids["token-status"].events.on_click();
   assert.equal(overlay, "tokei-tokens");

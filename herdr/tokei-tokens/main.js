@@ -21,6 +21,8 @@ const PERIODS = [
 const SHORT = { codex: "Cx", agy: "agy", opencode: "OC", pi: "Pi", cursor: "Cu" };
 const STATUS = { disabled: "未启用", login: "需登录 Cursor", unavailable: "读取失败", pending: "读取中" };
 
+const POPUP_HEIGHT = 270;
+
 function compact(n) {
   if (n >= 100000000) return (n / 100000000).toFixed(1) + "亿";
   if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
@@ -96,16 +98,18 @@ export default class TokenUsage extends View {
       .on_click(() => {
         const z = Number(settings()?.zoom) || 1;
         const b = this.anchor;
-        openOverlay({ mod: MOD, kind: "popup", width: 398, height: 336,
-          at: b ? { x: b.x, y: Math.max(0, b.y - 342 * z) } : "pointer" });
+        openOverlay({ mod: MOD, kind: "popup", width: 398, height: POPUP_HEIGHT,
+          at: b ? { x: b.x, y: Math.max(0, b.y - (POPUP_HEIGHT + 6) * z) } : "pointer" });
       })
       .child(div().text_size(11).text_color(t.muted).child("今日"))
       .children(AGENTS.map(([id, name, color]) => {
         const row = reading(id), n = row.counts?.today;
+        const value = n == null ? (row.status === "pending" ? "…" : "—")
+          : (row.status === "stale" ? "≈" : "") + compact(n);
         return h_flex().flex_none().items_center().gap(4)
           .child(div().text_color(t.muted).child(this.narrow ? SHORT[id] : name))
-          .child(div().font_semibold().text_color(n == null ? t.dim : t[color])
-            .child(n == null ? "—" : (row.status === "stale" ? "≈" : "") + compact(n)));
+          .child(div().font_semibold().text_color(n == null ? t.dim : n === 0 ? t.muted : t[color])
+            .child(value));
       }));
   }
 

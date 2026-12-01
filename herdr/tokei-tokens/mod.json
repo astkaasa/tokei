@@ -1,5 +1,6 @@
 {
   "title": "Agent tokens",
   "place": "bottom",
-  "size": 28
+  "size": 28,
+  "overlay": { "width": 398, "height": 270 }
 }
