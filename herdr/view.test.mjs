@@ -33,11 +33,12 @@ test("status, six period clicks and opt-in Cursor use the installed view", async
   let overlay = null, checks = true;
   const cx = { notify() {}, timer: { every() {} }, spawn(fn) { tasks.push(fn(cx)); } };
   const rows = { codex: { counts: { today: 1234, yesterday: 2, week: 3, last_week: 4, month: 5, year: 6 } } };
+  rows.codex.parts = { today: { input: 1000, output: 200, cache: 34 } };
   rows.agy = { counts: { today: 0 } };
   const source = readFileSync(new URL("./tokei-tokens/main.js", import.meta.url), "utf8");
   const mod = new vm.SourceTextModule(source);
   const hosts = {
-    "gpui-kit": { View: class {}, div: element },
+    "gpui-kit": { View: class {}, div: element, svg: element },
     "gpui-base": { h_flex: element, v_flex: element },
     "./python.js": { python: "python3" },
     herdr: { shared: k => values.get(k), setShared: (k, v) => values.set(k, v),
@@ -67,13 +68,18 @@ test("status, six period clicks and opt-in Cursor use the installed view", async
   assert.ok(status.labels.includes("…"));
   assert.ok(status.labels.includes("—"));
   row.status = "stale";
-  assert.ok(render(bar).labels.includes("≈1K"));
+  assert.ok(render(bar).labels.includes("≈1.2K"));
   delete row.status;
-  assert.ok(status.labels.includes("1K"));
+  assert.ok(status.labels.includes("1.2K"));
   status.ids["token-status"].events.on_click();
   assert.equal(overlay, "tokei-tokens");
   const panel = new mod.namespace.default();
   panel.init({}, cx);
+  const today = render(panel);
+  for (const label of ["输入", "缓存", "输出", "1,000", "200", "34", "0 Token", "未启用"])
+    assert.ok(today.labels.includes(label), label);
+  assert.ok(today.ids["card-codex"]);
+  assert.ok(!today.ids["card-agy"]);
   for (const [range, count] of Object.entries(rows.codex.counts)) {
     render(panel).ids["period-" + range].events.on_click(null, cx);
     assert.ok(render(panel).labels.includes(count.toLocaleString("en-US")));

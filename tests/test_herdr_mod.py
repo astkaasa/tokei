@@ -69,6 +69,11 @@ class HerdrTokenTests(unittest.TestCase):
             self.assertEqual(rows["pi"]["counts"]["today"], 51)
             self.assertEqual(rows["opencode"]["counts"]["yesterday"], 62)
             self.assertEqual(rows["opencode"]["counts"]["today"], 0)
+            self.assertEqual(rows["codex"]["parts"]["today"], {"input": 20, "cache": 50, "output": 20})
+            self.assertEqual(rows["pi"]["parts"]["today"], {"input": 40, "cache": 3, "output": 8})
+            for row in rows.values():
+                for period, parts in row["parts"].items():
+                    self.assertEqual(sum(parts.values()), row["counts"][period])
             self.assertEqual(rows, collect("local"))
             self.assertEqual(collect("cursor")["cursor"]["status"], "login")
             self.assertFalse((home / ".tokei").exists())
@@ -85,10 +90,18 @@ class HerdrTokenTests(unittest.TestCase):
                  mock.patch.object(USAGE, "_fetch_cursor_usage_events", return_value=[event]) as fetch:
                 first = collector.cursor_row(USAGE, state)
                 self.assertEqual(first["counts"]["today"], 25)
+                self.assertEqual(first["parts"]["today"], {"input": 15, "cache": 7, "output": 3})
                 self.assertEqual(first, collector.cursor_row(USAGE, state))
                 fetch.assert_called_once()
                 path = state / "cursor-days.json"
                 cache = json.loads(path.read_text())
+                # Upgrading from a totals-only cache must not label missing components as zeros.
+                day = datetime.now().astimezone().date().isoformat()
+                cache["days"][day] = 25
+                path.write_text(json.dumps(cache))
+                legacy = collector.cursor_row(USAGE, state)
+                self.assertEqual(legacy["counts"]["today"], 25)
+                self.assertNotIn("today", legacy["parts"])
                 cache["updated"] -= 600
                 path.write_text(json.dumps(cache))
                 fetch.side_effect = OSError("offline")

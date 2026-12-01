@@ -8,7 +8,11 @@ export HOME="$root" HERDR_APP_HOME="$root/herdr" XDG_CONFIG_HOME="$root/config"
 export XDG_DATA_HOME="$root/data" XDG_STATE_HOME="$root/state" XDG_CACHE_HOME="$root/cache"
 export XDG_RUNTIME_DIR="$root/runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
-mkdir -p "$out" "$HERDR_APP_HOME/layouts"
+mkdir -p "$out" "$HERDR_APP_HOME/layouts" "$HERDR_APP_HOME/themes"
+# The preview uses the same palette as the reference layout. The installed mod inherits the user's theme.
+curl -fsSL --max-time 25 --retry 1 \
+  https://raw.githubusercontent.com/shafiqimtiaz/herdr-omarchy/257e21bc73f61792ceed2a23240600cd01762af3/themes/tokyo-night.json \
+  -o "$HERDR_APP_HOME/themes/tokyo-night.json"
 if command -v openbox >/dev/null; then openbox > "$out/compositor.log" 2>&1 & fi
 python3 herdr/install.py
 python3 - <<'PY'
@@ -27,7 +31,8 @@ def journal(path, records):
 save(app/"shared.json", {"layout":"token-preview","frame.welcomed":"skipped"})
 save(app/"update-notes.json", {"last_run":"0.1.18","presented":[]})
 save(app/"window.json", {"state":"windowed","bounds":[0,0,800,540]})
-save(app/"layouts/token-preview.json", {"id":"root","type":"column","titlebar":"none","theme":"graphite",
+save(app/"layouts/token-preview.json", {"id":"root","type":"column","titlebar":"none","theme":"tokyo-night",
+    "ui_font":"DejaVu Sans Mono",
     "children":[{"id":"work","type":"block","content":{"tab":"active"}},
                 {"id":"tokens","type":"block","size":{"px":28},"content":{"mod":"tokei-tokens"}}]})
 tokens = {"input_tokens":10800,"cached_input_tokens":3600,"output_tokens":2040,"reasoning_output_tokens":400}
@@ -54,7 +59,10 @@ for i in {1..60}; do
   sleep 1
 done
 "$app" shot "$out/window.png"
-"$app" do mod.open --name tokei-tokens
+window=$(xdotool search --onlyvisible --pid "$host_pid" | tail -1)
+height=$(xdotool getwindowgeometry --shell "$window" | awk -F= '/^HEIGHT=/{print $2}')
+xdotool mousemove --window "$window" 50 "$((height - 13))" click 1
+xdotool mousemove --window "$window" 750 30
 sleep 1
 "$app" shot "$out/open.png"
 if cmp -s "$out/window.png" "$out/open.png"; then

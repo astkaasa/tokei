@@ -10,6 +10,16 @@ from pathlib import Path
 PERIODS = ("today", "yesterday", "week", "last_week", "month", "year")
 
 
+def breakdown(agent, bucket):
+    inp = bucket.get("in", 0)
+    out = bucket.get("out", 0)
+    if agent in ("codex", "agy"):
+        cache = min(inp, bucket.get("cached", 0))
+        return {"input": inp - cache, "cache": cache, "output": out + bucket.get("thoughts", 0)}
+    return {"input": inp, "cache": bucket.get("cr", 0) + bucket.get("cw", 0),
+            "output": out + bucket.get("reason", 0)}
+
+
 def local_rows(u):
     bounds = u.range_bounds()
     cache = u._load_scan_cache(scan_summary=True)
@@ -23,18 +33,14 @@ def local_rows(u):
     for agent, scan in scanners.items():
         try:
             stats = scan()
-            counts = {}
+            parts = {}
             for period in PERIODS:
-                bucket = stats["ranges"][period]
+                item = breakdown(agent, stats["ranges"][period])
                 if agent == "codex":
-                    reserve = stats.get("reserve_ranges", {}).get(period, {})
-                    # Codex input includes cached reads and output includes reasoning.
-                    counts[period] = sum(b.get(k, 0) for b in (bucket, reserve) for k in ("in", "out"))
-                elif agent == "agy":
-                    counts[period] = sum(bucket.get(k, 0) for k in ("in", "out", "thoughts"))
-                else:
-                    counts[period] = u.token_total(bucket)
-            rows[agent] = {"counts": counts}
+                    reserve = breakdown(agent, stats.get("reserve_ranges", {}).get(period, {}))
+                    item = {key: value + reserve[key] for key, value in item.items()}
+                parts[period] = item
+            rows[agent] = {"counts": {p: sum(item.values()) for p, item in parts.items()}, "parts": parts}
         except Exception:
             rows[agent] = {"status": "unavailable"}
     u._finish_local_scan(cache)
@@ -70,7 +76,8 @@ def cursor_row(u, state):
             recent = u._normalize_cursor_usage_events(events, bounds=bounds)["days"]
             days = {day: total for day, total in days.items()
                     if first.date().isoformat() <= day < start.date().isoformat()}
-            days.update({day: row["tokens"] for day, row in recent.items()})
+            days.update({day: {k: row[k] for k in ("tokens", "in", "out", "cr", "cw")}
+                         for day, row in recent.items()})
             last = int(now.timestamp())
             u._atomic_write_json(path, {"owner": owner, "zone": zone, "since": first.date().isoformat(),
                                         "updated": last, "days": days})
@@ -78,8 +85,13 @@ def cursor_row(u, state):
             if not last:
                 return {"status": "unavailable"}
             status = "stale"
-    usage = u._provider_usage_from_days({day: {"tokens": n} for day, n in days.items()}, bounds=bounds)
-    return {"counts": {p: usage["ranges"][p]["tokens"] for p in PERIODS}, "status": status, "at": last}
+    # Older day caches contain just a total. Preserve it until that day is replayed.
+    normalized = {day: {"tokens": row} if isinstance(row, int) else row for day, row in days.items()}
+    ranges = u._provider_usage_from_days(normalized, bounds=bounds)["ranges"]
+    counts = {p: ranges[p]["tokens"] for p in PERIODS}
+    parts = {p: breakdown("cursor", ranges[p]) for p in PERIODS}
+    return {"counts": counts, "parts": {p: item for p, item in parts.items() if sum(item.values()) == counts[p]},
+            "status": status, "at": last}
 
 
 def main():

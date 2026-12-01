@@ -1,34 +1,59 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, exec, openOverlay, props, settings, shared, setShared, theme } from "herdr";
 import { python } from "./python.js";
 
-/** @typedef {{counts?: Record<string, number>, status?: string}} Reading */
+/** @typedef {{counts?: Record<string, number>, parts?: Record<string, {input: number, cache: number, output: number}>, status?: string}} Reading */
 /** @typedef {{rows: Record<string, Reading>, at: number, error?: boolean}} Snapshot */
 const palette = () => /** @type {Record<string, import("gpui-kit").Color>} */ (theme());
 const snapshotFor = mode => /** @type {Snapshot | null} */ (shared(key(mode)));
 
 const MOD = "tokei-tokens";
 const key = name => MOD + "." + name;
+// Dark tints match the five native Tokei tool cards. Use deeper ink on light surfaces.
 const AGENTS = [
-  ["codex", "Codex", "ansi4"], ["agy", "agy", "ansi5"], ["opencode", "OpenCode", "ansi2"],
-  ["pi", "Pi", "ansi3"], ["cursor", "Cursor", "ansi6"],
+  ["codex", "Codex", "codex", "#6badfa", "#245597"],
+  ["agy", "agy", "antigravity", "#9e85eb", "#60429b"],
+  ["opencode", "OpenCode", "opencode", "#8cbfe6", "#34617f"],
+  ["pi", "Pi", "pi", "#bd94f2", "#734397"],
+  ["cursor", "Cursor", "cursor", "#b8c4e6", "#475777"],
 ];
 const PERIODS = [
   ["today", "今日"], ["yesterday", "昨日"], ["week", "本周"],
   ["last_week", "上周"], ["month", "本月"], ["year", "本年"],
 ];
-const SHORT = { codex: "Cx", agy: "agy", opencode: "OC", pi: "Pi", cursor: "Cu" };
 const STATUS = { disabled: "未启用", login: "需登录 Cursor", unavailable: "读取失败", pending: "读取中" };
-
-const POPUP_HEIGHT = 304;
+const POPUP_WIDTH = 512, POPUP_HEIGHT = 354;
 
 function compact(n) {
-  if (n >= 100000000) return (n / 100000000).toFixed(1) + "亿";
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
-  if (n >= 1000) return (n / 1000).toFixed(0) + "K";
+  for (const [scale, suffix] of [[1e9, "B"], [1e6, "M"], [1e3, "K"]]) {
+    if (n >= Number(scale)) return parseFloat((n / Number(scale)).toFixed(1)) + String(suffix);
+  }
   return String(n);
 }
+
+const exact = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+function dateLabel(period) {
+  const end = new Date();
+  const start = new Date(end);
+  if (period === "yesterday") start.setDate(start.getDate() - 1);
+  if (period === "week" || period === "last_week") {
+    start.setDate(start.getDate() - (start.getDay() + 6) % 7 - (period === "last_week" ? 7 : 0));
+    if (period === "last_week") end.setTime(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6).getTime());
+  }
+  if (period === "month") start.setDate(1);
+  if (period === "year") start.setMonth(0, 1);
+  const format = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(v => String(v).padStart(2, "0")).join(".");
+  const first = format(start), last = format(end);
+  return period === "yesterday" || first === last ? first : first + " – " + last;
+}
+
+function ink(bg, dark, light) {
+  const hex = parseInt((bg || "").slice(1, 7), 16);
+  const luma = (hex >> 16) * 0.299 + ((hex >> 8) & 255) * 0.587 + (hex & 255) * 0.114;
+  return luma >= 150 ? light : dark;
+}
+const icon = (asset, size, tint) => svg("icons/" + asset + ".svg").size(size).flex_none().text_color(tint);
 
 function reading(id) {
   const cursor = id === "cursor";
@@ -84,11 +109,11 @@ export default class TokenUsage extends View {
 
   bar() {
     const t = palette();
-    return h_flex().id("token-status").size_full().px(10).gap(10).items_center().overflow_hidden()
+    const bar = h_flex().id("token-status").size_full().px(10).gap(8).items_center().overflow_hidden()
       .bg(t.chrome).border_t(1).border_color(t.border).cursor_pointer().text_size(12)
-      .hover(el => el.bg(t.hover)).role("button").tooltip("查看各 Agent 的 Token 用量")
+      .role("button").tooltip("查看各 Agent 的 Token 用量")
       .on_size_change((size, cx) => {
-        const narrow = size.width < 450;
+        const narrow = size.width < 540;
         if (this.narrow !== narrow) { this.narrow = narrow; cx.notify(); }
       })
       .on_mouse_down("left", (event, cx) => {
@@ -98,57 +123,105 @@ export default class TokenUsage extends View {
       .on_click(() => {
         const z = Number(settings()?.zoom) || 1;
         const b = this.anchor;
-        openOverlay({ mod: MOD, kind: "popup", width: 398, height: POPUP_HEIGHT,
+        openOverlay({ mod: MOD, kind: "popup", frame: "none", width: POPUP_WIDTH, height: POPUP_HEIGHT,
           at: b ? { x: b.x, y: Math.max(0, b.y - (POPUP_HEIGHT + 6) * z) } : "pointer" });
       })
-      .child(div().text_size(11).text_color(t.muted).child("今日"))
-      .children(AGENTS.map(([id, name, color]) => {
-        const row = reading(id), n = row.counts?.today;
-        const value = n == null ? (row.status === "pending" ? "…" : "—")
-          : (row.status === "stale" ? "≈" : "") + compact(n);
-        return h_flex().flex_none().items_center().gap(4)
-          .child(div().text_color(t.muted).child(this.narrow ? SHORT[id] : name))
-          .child(div().font_semibold().text_color(n == null ? t.dim : n === 0 ? t.muted : t[color])
-            .child(value));
-      }));
+      .child(div().whitespace_nowrap().text_color(t.foreground).child("今日 Token"));
+    for (const [id, name, asset, dark, light] of AGENTS) {
+      const row = reading(id), n = row.counts?.today;
+      const tint = n > 0 ? ink(t.chrome, dark, light) : t.muted;
+      const value = n == null ? (row.status === "pending" ? "…" : "—")
+        : (row.status === "stale" ? "≈" : "") + compact(n);
+      const detail = n == null ? STATUS[row.status] : (row.status === "stale" ? "上次 " : "") + exact(n) + " Token";
+      const segment = h_flex().id("bar-" + id).flex_none().gap(4).items_center()
+        .tooltip(name + " · " + detail).child(icon(asset, 13, tint));
+      if (!this.narrow) segment.child(div().text_color(t.muted).child(name));
+      bar.child(div().flex_none().h(12).w(1).bg(t.border))
+        .child(segment.child(div().font_semibold().text_color(tint).child(value)));
+    }
+    return bar;
+  }
+
+  cursorControl(t) {
+    const enabled = Boolean(shared(key("cursor-enabled")));
+    return div().id("cursor-access").role("button").cursor_pointer().px(8).py(2)
+      .border(1).border_color(t.border).text_size(11).text_color(t.foreground)
+      .hover(el => el.border_color(t.accent).text_color(t.accent))
+      .on_click((_e, cx) => {
+        setShared(key("cursor"), null);
+        setShared(key("cursor-enabled"), !enabled);
+        if (!enabled) this.refresh("cursor", cx);
+        cx.notify();
+      }).child(enabled ? "关闭采集" : "启用采集");
+  }
+
+  agentCard(r, t) {
+    const heading = h_flex().items_center().gap(7).child(icon(r.asset, 17, r.tint))
+      .child(div().font_semibold().text_size(14).child(r.name));
+    if (r.id === "cursor") heading.child(this.cursorControl(t));
+    const card = v_flex().id("card-" + r.id).flex_1().min_w(0).gap(7).p(11)
+      .border(1).border_color(t.border).bg(t.surface).child(heading)
+      .child(h_flex().gap(6).items_baseline()
+        .child(div().font_semibold().text_size(r.n >= 1e9 ? 18 : 25).text_color(r.tint).child(exact(r.n)))
+        .child(div().text_size(11).text_color(t.muted).child("Token")));
+    if (r.status === "stale") card.child(div().text_size(11).text_color(t.muted).child("上次读数"));
+    if (r.parts) {
+      const metrics = h_flex().w_full().pt(6).border_t(1).border_color(t.border);
+      for (const [key, title] of [["input", "输入"], ["cache", "缓存"], ["output", "输出"]]) {
+        const n = r.parts[key];
+        metrics.child(v_flex().id(r.id + "-" + key).flex_1().min_w(0)
+          .tooltip(title + " · " + exact(n) + " Token")
+          .child(div().text_size(11).text_color(t.muted).child(title))
+          .child(div().text_size(12).child(n < 100000 ? exact(n) : compact(n))));
+      }
+      card.child(metrics);
+    }
+    return card;
   }
 
   details() {
     const t = palette();
-    const rows = AGENTS.map(([id, name, color]) => {
+    const rows = AGENTS.map(([id, name, asset, dark, light]) => {
       const row = reading(id);
-      return { id, name, color: t[color], n: row.counts?.[this.period], status: row.status };
+      return { id, name, asset, tint: ink(t.surface, dark, light), n: row.counts?.[this.period],
+        parts: row.parts?.[this.period], status: row.status };
     });
-    const total = rows.reduce((sum, r) => sum + (r.n ?? 0), 0);
-    const cursorOn = Boolean(shared(key("cursor-enabled")));
-    const exact = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    return v_flex().id("token-detail").size_full().p(12).gap(8).bg(t.popover).text_color(t.foreground)
-      .child(h_flex().w_full().items_center().justify_between()
-        .child(div().font_semibold().text_size(15).child("Token 用量"))
-        .child(div().text_color(t.muted).text_size(12)
-          .child(rows.some(r => r.n != null) ? "可用合计  " + exact(total) : "—")))
-      .child(h_flex().w_full().gap(2).children(PERIODS.map(([period, label]) => {
-        const active = this.period === period;
-        return h_flex().id("period-" + period).role("button").flex_1().h(28).justify_center().items_center()
-          .cursor_pointer().text_size(12).bg(active ? t.selected : t.chrome)
-          .text_color(active ? t.foreground : t.muted).border_b(active ? 2 : 1)
-          .border_color(active ? t.accent : t.border).hover(el => el.bg(t.hover))
-          .on_click((_e, cx) => { this.period = period; cx.notify(); }).child(label);
-      })))
-      .children(rows.map(r => v_flex().w_full().gap(4)
-        .child(h_flex().w_full().justify_between().items_center().text_size(13)
-          .child(h_flex().gap(7).items_center().child(div().size(6).bg(r.color)).child(r.name))
-          .child(div().text_color(r.n == null ? t.dim : t.foreground)
-            .child(r.n == null ? (STATUS[r.status] ?? "—") : (r.status === "stale" ? "上次  " : "") + exact(r.n))))
-        .child(div().w_full().h(2).bg(t.border)
-          .child(div().h_full().bg(r.color).w(`${total ? 100 * (r.n || 0) / total : 0}%`)))))
-      .child(div().id("cursor-access").role("button").cursor_pointer().text_size(12)
-        .text_color(t.accent).hover(el => el.text_color(t.foreground))
-        .on_click((_e, cx) => {
-          setShared(key("cursor"), null);
-          setShared(key("cursor-enabled"), !cursorOn);
-          if (!cursorOn) this.refresh("cursor", cx);
-          cx.notify();
-        }).child(cursorOn ? "关闭 Cursor 账户用量" : "启用 Cursor 账户用量"));
+    const tabs = h_flex().w_full().flex_none().gap(3);
+    for (const [period, label] of PERIODS) {
+      const active = this.period === period;
+      tabs.child(h_flex().id("period-" + period).role("button").flex_1().h(28).justify_center().items_center()
+        .bg(active ? t.accent : t.chrome).border(1).border_color(active ? t.accent : t.border)
+        .cursor_pointer().text_size(12).text_color(active ? t.accent_foreground : t.foreground)
+        .hover(el => el.border_color(t.accent))
+        .on_click((_e, cx) => { this.period = period; cx.notify(); }).child(label));
+    }
+    const content = v_flex().id("agent-cards").w_full().flex_1().min_h(0).gap(8).overflow_y_scroll();
+    const active = rows.filter(r => r.n > 0).sort((a, b) => b.n - a.n);
+    for (let i = 0; i < active.length; i += 2) {
+      const pair = h_flex().w_full().flex_none().items_stretch().gap(8).child(this.agentCard(active[i], t));
+      if (active[i + 1]) pair.child(this.agentCard(active[i + 1], t));
+      content.child(pair);
+    }
+    const idle = rows.filter(r => !r.n);
+    if (idle.length) {
+      const list = v_flex().w_full().flex_none().px(10).bg(t.chrome).border(1).border_color(t.border);
+      for (const [i, r] of idle.entries()) {
+        const row = h_flex().w_full().h(32).gap(7).items_center();
+        if (i) row.border_t(1).border_color(t.border);
+        row.child(icon(r.asset, 14, t.muted))
+          .child(div().flex_1().text_size(12).text_color(t.foreground).child(r.name))
+          .child(div().text_size(12).text_color(t.muted)
+            .child(r.n === 0 ? (r.status === "stale" ? "上次 0 Token" : "0 Token") : STATUS[r.status] ?? "—"));
+        if (r.id === "cursor") row.child(this.cursorControl(t));
+        list.child(row);
+      }
+      content.child(list);
+    }
+    return v_flex().id("token-detail").size_full().p(12).gap(10).rounded(0).border(1)
+      .border_color(t.input).bg(t.popover).text_color(t.foreground)
+      .child(h_flex().w_full().flex_none().items_center().justify_between()
+        .child(div().text_size(17).font_semibold().child("Token 用量"))
+        .child(div().text_size(12).text_color(t.muted).child(dateLabel(this.period))))
+      .child(tabs).child(content);
   }
 }
