@@ -21,7 +21,7 @@ const PERIODS = [
 const SHORT = { codex: "Cx", agy: "agy", opencode: "OC", pi: "Pi", cursor: "Cu" };
 const STATUS = { disabled: "未启用", login: "需登录 Cursor", unavailable: "读取失败", pending: "读取中" };
 
-const POPUP_HEIGHT = 270;
+const POPUP_HEIGHT = 304;
 
 function compact(n) {
   if (n >= 100000000) return (n / 100000000).toFixed(1) + "亿";
