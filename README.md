@@ -131,6 +131,8 @@ Tokei 是一款 **macOS 菜单栏应用**，实时追踪 20+ 款 AI 编程工具
 
 ## 快速开始
 
+使用 Herdr 时，可单独安装底部 Token 状态栏。[Herdr mod 安装说明](herdr/README.md)
+
 1. 从 [GitHub Releases](https://github.com/cclank/tokei/releases/latest) 下载最新 DMG
 2. 打开 DMG，将 Tokei.app 拖入 Applications 文件夹
 3. 首次打开如被 macOS 拦截，在终端运行：`sudo xattr -rd com.apple.quarantine /Applications/Tokei.app`

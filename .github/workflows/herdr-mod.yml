@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: PYTHONPATH=tests python3 -m unittest test_herdr_mod.HerdrTokenTests
@@ -28,4 +28,14 @@ jobs:
           tar -xzf "$asset"
           export HERDR_APP_HOME="$RUNNER_TEMP/standalone-herdr"
           python3 "$GITHUB_WORKSPACE/herdr/install.py"
-          xvfb-run -a ./herdr-app/herdr-app check "$HERDR_APP_HOME/mods/tokei-tokens"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-runtime"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          sudo apt-get -q install -y mesa-vulkan-drivers libxkbcommon-x11-0
+          if ! dbus-run-session -- xvfb-run -a ./herdr-app/herdr-app check "$HERDR_APP_HOME/mods/tokei-tokens" > native.log 2>&1; then
+            cat native.log
+            if ! ZED_HEADLESS=1 ./herdr-app/herdr-app check "$HERDR_APP_HOME/mods/tokei-tokens" >> native.log 2>&1; then
+              while IFS= read -r line; do echo "::error::$line"; done < <(tail -15 native.log)
+              exit 1
+            fi
+          fi
+          cat native.log >> "$GITHUB_STEP_SUMMARY"

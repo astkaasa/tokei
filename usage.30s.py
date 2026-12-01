@@ -61,7 +61,6 @@ from datetime import datetime, timedelta, date, timezone
 from pathlib import Path
 
 HOME = os.path.expanduser("~")
-_STATE_DIR = os.environ.get("TOKEI_STATE_DIR") or os.path.join(HOME, ".tokei")
 APPDATA = os.environ.get("APPDATA") or os.path.join(HOME, "AppData", "Roaming")
 LOCALAPPDATA = os.environ.get("LOCALAPPDATA") or os.path.join(HOME, "AppData", "Local")
 _IS_WINDOWS = os.name == "nt"
@@ -69,6 +68,10 @@ _IS_LINUX = sys.platform.startswith("linux")
 # 托盘应用（没有控制台）启动采集时，Windows 默认会给每个子进程弹一个命令行窗口。
 _NO_WINDOW = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if _IS_WINDOWS else {}
 _WINDOWS_ABS_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
+
+def _state_dir():
+    return os.environ.get("TOKEI_STATE_DIR") or os.path.join(HOME, ".tokei")
+
 
 def _linux_xdg_path(env_name, *parts):
     if not _IS_LINUX:
@@ -223,9 +226,9 @@ GROK_BOT_SECRET_PATHS = _path_candidates(
     os.path.join(HOME, ".config", "Grok Bot", "sand-secrets.json"))
 GROK_BOT_AUTH_MARKER = _expand_path(os.environ.get(
     "TOKEI_GROK_BOT_AUTH_MARKER",
-    os.path.join(_STATE_DIR, "grok_bot_keychain_authorized")))
+    os.path.join(_state_dir(), "grok_bot_keychain_authorized")))
 DEEPSEEK_HARNESS_DIR = os.path.abspath(os.path.expanduser(os.environ.get(
-    "TOKEI_DSH_DECOMPRESSED_DIR", os.path.join(_STATE_DIR, "cache", "dsh-sessions"))))
+    "TOKEI_DSH_DECOMPRESSED_DIR", os.path.join(_state_dir(), "cache", "dsh-sessions"))))
 # 与 Mac 端 DataLoader 的 TOKEI_DSH_DIR 一致：原始（未解压）会话目录。
 DEEPSEEK_HARNESS_RAW_DIR = os.path.abspath(os.path.expanduser(os.environ.get(
     "TOKEI_DSH_DIR", os.path.join(HOME, ".dsh", "sessions"))))
@@ -320,7 +323,7 @@ COPILOT_HOME = COPILOT_DIR
 GITHUB_COPILOT_HOME = COPILOT_DIR
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-_USER_DIR = _STATE_DIR
+_USER_DIR = _state_dir()
 if not os.environ.get("TOKEI_STATE_DIR") and _IS_WINDOWS and os.path.isabs(os.environ.get("TOKEI_WINDOWS_STATE_DIR", "")):
     _USER_DIR = os.environ["TOKEI_WINDOWS_STATE_DIR"]
 
@@ -1109,7 +1112,7 @@ import time as _time
 _LEGACY_SCAN_CACHE_FILE = os.path.join(
     _tempfile.gettempdir(), "_tokei_scan_cache.json")
 _SCAN_CACHE_DIR = os.environ.get("TOKEI_CACHE_DIR") or os.path.join(
-    _STATE_DIR, "cache")
+    _state_dir(), "cache")
 _DEFAULT_SCAN_CACHE_FILE = os.path.join(
     _SCAN_CACHE_DIR, "scan_cache.json")
 _SCAN_CACHE_FILE = _DEFAULT_SCAN_CACHE_FILE
@@ -1664,7 +1667,7 @@ def _save_scan_cache(cache):
 # 已接入来源标识的扫描器保留每个来源的日快照，缺失来源与新增来源可同时累计。
 # 仅有日汇总的旧数据保留无法归属的余额，不能反推升级前已丢失的调用明细。
 # 独立于 scan cache 的版本机制,永不因解析器/缓存升级而失效。
-_LEDGER_FILE = os.path.join(_STATE_DIR, "ledger.json")
+_LEDGER_FILE = os.path.join(_state_dir(), "ledger.json")
 _LEDGER_VERSION = 1
 _LEDGER_FIELDS = ("in", "out", "cr", "cw", "reason", "cached", "cost")
 
@@ -19527,7 +19530,7 @@ def _recalc_costs(result):
             r["cost"] = round(total_cost, 6)
 
 
-_TOKEI_CONFIG = os.path.join(_STATE_DIR, "config.json")
+_TOKEI_CONFIG = os.path.join(_state_dir(), "config.json")
 
 
 def _load_tokei_config():
@@ -19627,7 +19630,7 @@ def _write_configured_sync_snapshot(d):
         return False
     sync_dir = os.path.expanduser(cfg.get("sync_dir", ""))
     if not sync_dir:
-        sync_dir = os.path.join(_STATE_DIR, "sync")
+        sync_dir = os.path.join(_state_dir(), "sync")
     device_id = cfg.get("device_id", "")
     if not _sync_snapshot_filename(device_id) or not os.path.isdir(sync_dir):
         return False
@@ -21642,9 +21645,9 @@ def _load_dashboard_cache():
 _QUOTA_CYCLE_HISTORY = 52
 _QUOTA_WEEK_HOURS = 7 * 24
 _QUOTA_SELF_DEVICE = "本机"
-_QUOTA_ANCHOR_FILE = os.path.join(_STATE_DIR, "quota_cycles.json")
-_QUOTA_HISTORY_FILE = os.path.join(_STATE_DIR, "quota_history.json")
-_ANTIGRAVITY_QUOTA_USAGE_FILE = os.path.join(_STATE_DIR, "antigravity_quota_usage.json")
+_QUOTA_ANCHOR_FILE = os.path.join(_state_dir(), "quota_cycles.json")
+_QUOTA_HISTORY_FILE = os.path.join(_state_dir(), "quota_history.json")
+_ANTIGRAVITY_QUOTA_USAGE_FILE = os.path.join(_state_dir(), "antigravity_quota_usage.json")
 _ANTIGRAVITY_QUOTA_USAGE_LOCK = threading.Lock()
 # resets_in_seconds 是整秒截断的,同一个锚点读出来会有几秒抖动。
 _QUOTA_ANCHOR_JITTER = 120
@@ -21892,7 +21895,7 @@ def _quota_device_ledgers():
     peer_anchors = []
     cfg = _load_tokei_config() or {}
     sync_dir = (os.path.expanduser(cfg.get("sync_dir") or "")
-                or os.path.join(_STATE_DIR, "sync"))
+                or os.path.join(_state_dir(), "sync"))
     own = _sync_snapshot_filename(cfg.get("device_id", "")) or ""
     try:
         names = sorted(os.listdir(sync_dir))
@@ -22480,7 +22483,7 @@ def _quota_cycle_specs(payload, devices, peer_anchors, now):
 
 
 def _recent_quota_detail_payload():
-    path = os.path.join(_STATE_DIR, "last_usage.json")
+    path = os.path.join(_state_dir(), "last_usage.json")
     try:
         with open(path, encoding="utf-8") as f:
             age = datetime.now().timestamp() - os.fstat(f.fileno()).st_mtime
