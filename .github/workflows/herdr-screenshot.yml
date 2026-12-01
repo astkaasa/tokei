@@ -27,7 +27,11 @@ jobs:
           mkdir core-bin
           HC_INSTALL_DIR="$RUNNER_TEMP/core-bin" sh install-core.sh
           export PATH="$RUNNER_TEMP/core-bin:$PATH"
-          sudo apt-get -q install -y libxkbcommon-x11-0 mesa-vulkan-drivers openbox weston
+          packages=(libxkbcommon-x11-0 mesa-vulkan-drivers openbox weston)
+          if ! sudo apt-get -q install -y "${packages[@]}"; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 -o Acquire::http::Timeout=15 update -qq
+            sudo apt-get -q install -y "${packages[@]}"
+          fi
           sudo mkdir -p /usr/local/share/fonts/herdr-preview
           curl -fsSL --retry 2 https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o cjk.otf
           sudo install -m 644 cjk.otf /usr/local/share/fonts/herdr-preview/
