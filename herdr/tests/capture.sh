@@ -25,7 +25,7 @@ def journal(path, records):
     path.write_text("".join(json.dumps(r) + "\n" for r in records))
 save(app/"shared.json", {"layout":"token-preview","frame.welcomed":"skipped"})
 save(app/"update-notes.json", {"last_run":"0.1.18","presented":[]})
-save(app/"window.json", {"state":"Windowed","bounds":[0,0,800,540]})
+save(app/"window.json", {"state":"windowed","bounds":[0,0,800,540]})
 save(app/"layouts/token-preview.json", {"id":"root","type":"column","titlebar":"none","theme":"graphite",
     "children":[{"id":"work","type":"block","content":{"tab":"active"}},
                 {"id":"tokens","type":"block","size":{"px":28},"content":{"mod":"tokei-tokens"}}]})
@@ -44,7 +44,12 @@ host_pid=$!
 trap 'kill "$host_pid" 2>/dev/null || true' EXIT
 for i in {1..60}; do
   if python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["tokei-tokens.local"]["rows"]["codex"]["counts"]["today"] == 12840' "$HERDR_APP_HOME/shared.json" 2>/dev/null; then break; fi
-  if ! kill -0 "$host_pid" 2>/dev/null || [[ $i == 60 ]]; then tail -20 "$out/host.log"; exit 1; fi
+  if ! kill -0 "$host_pid" 2>/dev/null || [[ $i == 60 ]]; then
+    tail -10 "$out/host.log"
+    "$app" status | head -c 700 || true
+    echo "Missing sample counts in Herdr"
+    exit 1
+  fi
   sleep 1
 done
 "$app" shot "$out/window.png"

@@ -23,8 +23,11 @@ jobs:
           curl -fsSL --retry 2 "$base/$asset" -o "$asset"
           jq -er '.targets["linux-x86_64"].sha256' manifest.json | awk -v file="$asset" '{ print $1, file }' | sha256sum -c -
           tar -xzf "$asset"
-          sudo apt-get -q update
-          sudo apt-get -q install -y fonts-noto-cjk libxkbcommon-x11-0 mesa-vulkan-drivers
+          sudo apt-get -q install -y libxkbcommon-x11-0 mesa-vulkan-drivers
+          sudo mkdir -p /usr/local/share/fonts/herdr-preview
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o cjk.otf
+          sudo install -m 644 cjk.otf /usr/local/share/fonts/herdr-preview/
+          fc-cache /usr/local/share/fonts/herdr-preview
           cd "$GITHUB_WORKSPACE"
           if ! ZED_HEADLESS=1 dbus-run-session -- bash herdr/tests/capture.sh "$RUNNER_TEMP/herdr-app/herdr-app" "$RUNNER_TEMP/shots" > "$RUNNER_TEMP/check.log" 2>&1; then
             while IFS= read -r line; do echo "::error::$line"; done < <(tail -15 "$RUNNER_TEMP/check.log")
@@ -51,4 +54,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- herdr/screenshots/*.png
           git commit -m "Capture Herdr status bar and token panel with sample data"
-          git push origin HEAD:refs/heads/preview/herdr-native-screenshots
+          git push origin "HEAD:refs/tags/herdr-preview/$GITHUB_RUN_ID"
