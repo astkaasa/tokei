@@ -23,6 +23,10 @@ jobs:
           curl -fsSL --retry 2 "$base/$asset" -o "$asset"
           jq -er '.targets["linux-x86_64"].sha256' manifest.json | awk -v file="$asset" '{ print $1, file }' | sha256sum -c -
           tar -xzf "$asset"
+          curl -fsSL --retry 2 https://releases.herdr.dev/core/install.sh -o install-core.sh
+          mkdir core-bin
+          HC_INSTALL_DIR="$RUNNER_TEMP/core-bin" sh install-core.sh
+          export PATH="$RUNNER_TEMP/core-bin:$PATH"
           sudo apt-get -q install -y libxkbcommon-x11-0 mesa-vulkan-drivers
           sudo mkdir -p /usr/local/share/fonts/herdr-preview
           curl -fsSL --retry 2 https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o cjk.otf
