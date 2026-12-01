@@ -1,7 +1,7 @@
 name: Herdr native screenshots
 on:
   push:
-    tags: ['herdr-review/omarchy-cards-03']
+    tags: ['herdr-review/omarchy-cards-final']
 permissions:
   actions: read
   contents: read
@@ -9,7 +9,7 @@ jobs:
   preview:
     strategy:
       matrix:
-        group: [0, 1, 2, 3]
+        group: [0, 1, 2, 3, 4]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -17,7 +17,7 @@ jobs:
           name: native-screenshots
           path: shots
           github-token: ${{ github.token }}
-          run-id: 46691256761
+          run-id: 46692495761
       - name: Export the two verified example frames for review
         shell: bash
         run: |
@@ -27,7 +27,7 @@ jobs:
             bytes=$(stat -c %s "$p")
             if ((bytes > 350000)); then echo "::error::Unexpectedly large frame"; exit 1; fi
             # Anonymous GitHub readers can inspect check annotations on public runs.
-            base64 -w 0 "$p" | fold -w 3900 | awk -v file="$f" -v group="${{ matrix.group }}" '(NR - 1) % 4 == group {print "::notice::FRAME_" file "_" NR "_" $0 "_END"}'
+            base64 -w 0 "$p" | fold -w 3900 | awk -v file="$f" -v group="${{ matrix.group }}" '(NR - 1) % 5 == group {print "::notice::FRAME_" file "_" NR "_" $0 "_END"}'
             {
               echo '~~~'
               echo "HERDR-FRAME-$f"
