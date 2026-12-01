@@ -1,7 +1,7 @@
 name: Herdr native screenshots
 on:
   push:
-    tags: ['herdr-review/omarchy-cards-01']
+    tags: ['herdr-review/omarchy-cards-02']
 permissions:
   actions: read
   contents: read
@@ -23,6 +23,8 @@ jobs:
             if [[ -z "$p" ]]; then echo "::error::Missing $f.png"; exit 1; fi
             bytes=$(stat -c %s "$p")
             if ((bytes > 350000)); then echo "::error::Unexpectedly large frame"; exit 1; fi
+            # Anonymous GitHub readers can inspect check annotations on public runs.
+            base64 -w 0 "$p" | fold -w 18000 | awk -v file="$f" '{print "::notice::FRAME_" file "_" NR "_" $0 "_END"}'
             {
               echo '~~~'
               echo "HERDR-FRAME-$f"
