@@ -28,7 +28,9 @@ class HerdrTokenTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            env = dict(os.environ, HOME=tmp, USERPROFILE=tmp, XDG_CONFIG_HOME=str(home / ".config"),
+            env = {k: v for k, v in os.environ.items() if not k.startswith("TOKEI_")}
+            env.update(HOME=tmp, USERPROFILE=tmp, APPDATA=str(home / "roaming"),
+                       LOCALAPPDATA=str(home / "local"), XDG_CONFIG_HOME=str(home / ".config"),
                        XDG_DATA_HOME=str(home / ".local/share"), HERDR_APP_HOME=str(home / "Herdr App"))
             dest = Path(subprocess.check_output([sys.executable, ROOT / "herdr/install.py"],
                                                 env=env, text=True).strip())

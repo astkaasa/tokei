@@ -31,11 +31,33 @@ jobs:
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-runtime"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           sudo apt-get -q install -y mesa-vulkan-drivers libxkbcommon-x11-0
-          if ! dbus-run-session -- xvfb-run -a ./herdr-app/herdr-app check "$HERDR_APP_HOME/mods/tokei-tokens" > native.log 2>&1; then
-            cat native.log
-            if ! ZED_HEADLESS=1 ./herdr-app/herdr-app check "$HERDR_APP_HOME/mods/tokei-tokens" >> native.log 2>&1; then
-              while IFS= read -r line; do echo "::error::$line"; done < <(tail -15 native.log)
-              exit 1
+          mod="$HERDR_APP_HOME/mods/tokei-tokens"
+          # The host checker normally opens a docked copy. Exercise the popup's
+          # actual render method in a second hidden native window as well.
+          cp -R "$mod" detail-check
+          mv detail-check/main.js detail-check/tokens.js
+          cat > detail-check/main.js <<'JS'
+          import TokenUsage from "./tokens.js";
+          import { setShared } from "herdr";
+          export default class DetailCheck extends TokenUsage {
+            init(props, cx) {
+              super.init(props, cx);
+              setShared("tokei-tokens.local", {at: Date.now() / 1000, rows: {codex: {counts: {today: 1234}}}});
+            }
+            render() { return this.details(); }
+          }
+          JS
+          for view in "$mod" "$RUNNER_TEMP/detail-check"; do
+            if ! dbus-run-session -- xvfb-run -a ./herdr-app/herdr-app check "$view" --print-spec > spec.log 2> native.log; then
+              if ! ZED_HEADLESS=1 ./herdr-app/herdr-app check "$view" --print-spec > spec.log 2>> native.log; then
+                while IFS= read -r line; do echo "::error::$line"; done < <(tail -15 native.log)
+                exit 1
+              fi
             fi
-          fi
-          cat native.log >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$view" == */detail-check ]]; then
+              for label in 今日 昨日 本周 上周 本月 本年 '1,234'; do grep -Fq "$label" spec.log; done
+            else
+              for label in Codex agy OpenCode Pi Cursor; do grep -Fq "$label" spec.log; done
+            fi
+            echo "Passed native render: $(basename "$view")" >> "$GITHUB_STEP_SUMMARY"
+          done
