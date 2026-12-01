@@ -9,13 +9,7 @@ export XDG_DATA_HOME="$root/data" XDG_STATE_HOME="$root/state" XDG_CACHE_HOME="$
 export XDG_RUNTIME_DIR="$root/runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 mkdir -p "$out" "$HERDR_APP_HOME/layouts"
-if [[ -n ${HERDR_PREVIEW_WAYLAND:-} ]]; then
-  export WAYLAND_DISPLAY=wayland-preview
-  weston --backend=headless-backend.so --use-pixman --socket="$WAYLAND_DISPLAY" --idle-time=0 > "$out/compositor.log" 2>&1 &
-  for i in {1..30}; do [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && break; sleep .2; done
-else
-  openbox > "$out/compositor.log" 2>&1 &
-fi
+if command -v openbox >/dev/null; then openbox > "$out/compositor.log" 2>&1 & fi
 python3 herdr/install.py
 python3 - <<'PY'
 import json, os

@@ -27,19 +27,17 @@ jobs:
           mkdir core-bin
           HC_INSTALL_DIR="$RUNNER_TEMP/core-bin" sh install-core.sh
           export PATH="$RUNNER_TEMP/core-bin:$PATH"
-          packages=(libxkbcommon-x11-0 mesa-vulkan-drivers openbox weston)
-          if ! sudo apt-get -q install -y "${packages[@]}"; then
-            sudo apt-get -o Acquire::Retries=1 -o Acquire::https::Timeout=15 -o Acquire::http::Timeout=15 update -qq
-            sudo apt-get -q install -y "${packages[@]}"
-          fi
+          sudo apt-get -q install -y --no-install-recommends libxkbcommon-x11-0 mesa-vulkan-drivers
           sudo mkdir -p /usr/local/share/fonts/herdr-preview
           curl -fsSL --retry 2 https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o cjk.otf
           sudo install -m 644 cjk.otf /usr/local/share/fonts/herdr-preview/
           fc-cache /usr/local/share/fonts/herdr-preview
-          cd "$GITHUB_WORKSPACE"
-          if ! dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash herdr/tests/capture.sh "$RUNNER_TEMP/herdr-app/herdr-app" "$RUNNER_TEMP/shots" > "$RUNNER_TEMP/check.log" 2>&1 &&
-             ! dbus-run-session -- env HERDR_PREVIEW_WAYLAND=1 bash herdr/tests/capture.sh "$RUNNER_TEMP/herdr-app/herdr-app" "$RUNNER_TEMP/shots" >> "$RUNNER_TEMP/check.log" 2>&1; then
-            while IFS= read -r line; do echo "::error::$line"; done < <(tail -15 "$RUNNER_TEMP/check.log")
+          echo "$RUNNER_TEMP/core-bin" >> "$GITHUB_PATH"
+      - name: Photograph the Linux window
+        shell: bash
+        run: |
+          if ! timeout 140 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash herdr/tests/capture.sh "$RUNNER_TEMP/herdr-app/herdr-app" "$RUNNER_TEMP/shots" > "$RUNNER_TEMP/check.log" 2>&1; then
+            while IFS= read -r line; do echo "::error::$line"; done < <(tail -18 "$RUNNER_TEMP/check.log")
             exit 1
           fi
       - uses: actions/upload-artifact@v4
