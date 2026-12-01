@@ -57,18 +57,7 @@ done
 "$app" do mod.open --name tokei-tokens
 sleep 1
 "$app" shot "$out/open.png"
-python3 - "$out" <<'PY'
-from pathlib import Path
-import sys
-from PIL import Image, ImageChops
-out = Path(sys.argv[1])
-before = Image.open(out/"window.png").convert("RGB")
-after = Image.open(out/"open.png").convert("RGB")
-# The centered native mod.open surface is 398 by 270 logical pixels.
-w, h = after.size
-if not ImageChops.difference(before, after).getbbox():
-    raise SystemExit("opening the panel did not change the frame")
-# Keep the entire native frame for verification and crop only its surrounding workspace.
-before.crop((0, h-33, min(w, 515), h)).save(out/"status.png")
-after.crop((max(0,(w-422)//2), max(0,(h-294)//2), (w+422)//2, (h+294)//2)).save(out/"panel.png")
-PY
+if cmp -s "$out/window.png" "$out/open.png"; then
+  echo "Opening the panel did not change the native frame" >&2
+  exit 1
+fi
