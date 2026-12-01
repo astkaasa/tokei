@@ -1,0 +1,32 @@
+name: Read macOS benchmark measurements
+on:
+  push:
+    tags: ['bench-report/46751998624']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-performance
+          path: measurements
+          github-token: ${{ github.token }}
+          run-id: 46751998624
+      - name: Expose the eight measured workloads and runner metadata in check annotations
+        shell: bash
+        run: |
+          cd measurements
+          for name in runner project-journal collector history-previous history-current daily panel heatmap; do
+            test -s "$name.txt"
+            python3 - "$name" <<'PY'
+          from pathlib import Path
+          import sys
+          name = sys.argv[1]
+          lines = Path(name + ".txt").read_text().strip().splitlines()
+          msg = "%0A".join(line.replace("%", "%25").replace("\r", "%0D") for line in lines)
+          print(f"::notice title={name}::{msg}")
+          PY
+          done
