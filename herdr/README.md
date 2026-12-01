@@ -2,11 +2,13 @@
 
 在 Herdr 当前布局底部显示 Codex、agy（Antigravity）、OpenCode、Pi 和 Cursor 的今日 Token。点状态栏切换今日、昨日、本周、上周、本月和本年，查看各 Agent 的精确用量。周一是每周的第一天，日期按本机时区计算。
 
-以下为 Herdr 0.1.18 的实际窗口截图，使用示例会话。状态栏显示缩写，详情显示精确数值。
+下图是 Herdr 0.1.18 在 Linux 上加载 mod 后的实际窗口，使用 Omarchy 的 Tokyo Night 主题和示例会话。安装后的 mod 跟随当前 Herdr 主题。
 
-![底部状态栏显示 Codex 13K、agy 0、OpenCode 0、Pi 8K，Cursor 暂无读数](screenshots/status.png)
+![今日 Token 状态栏，各 Agent 用图标和彩色数字区分](screenshots/status.png)
 
-![今日的 Token 详情，Codex 12,840、Pi 8,320，可用合计 21,160](screenshots/panel.png)
+![今日 Token 用量，Codex 和 Pi 的卡片分别列出输入、缓存和输出](screenshots/panel.png)
+
+卡片按所选时段的用量排序。大数字是这个 Agent 的已用 Token。输入只计未缓存的输入，缓存包括读取和写入，输出包含推理，三项之和等于卡片读数。旧版 Cursor 缓存只保存了总数，相应时段会保留总数，等新明细足以覆盖整个时段才显示三项。零用量和暂时没有读数的 Agent 保留在下方列表里。
 
 ## 安装
 
@@ -28,7 +30,7 @@ Windows 原生 Herdr 可用 `py -3 herdr/install.py`。安装器记录所用 Pyt
 | agy | Antigravity CLI、IDE、独立 ACP 和 T3 ACP 的会话数据库。相同会话去重。额外的 conversations 目录可通过 `TOKEI_ANTIGRAVITY_DIR` 指定。 |
 | OpenCode | 使用 Tokei 的 OpenCode SQLite 和旧版 JSON 采集与去重逻辑。 |
 | Pi | 使用 Tokei 的 Pi / oh-my-pi 本地会话解析。 |
-| Cursor | 在详情页点“启用 Cursor 账户用量”后，采集器复用本机 Cursor 登录态向 Cursor 官方用量明细接口查询。账号用量可包含其他设备的活动。 |
+| Cursor | 在详情页的 Cursor 一行点“启用采集”后，采集器复用本机 Cursor 登录态向 Cursor 官方用量明细接口查询。账号用量可包含其他设备的活动。 |
 
 状态栏用淡色 `0` 表示当日零用量，有用量时使用各 Agent 的颜色。`…` 表示正在读取，`—` 表示暂无可显示的读数；可点开查看原因。
 
