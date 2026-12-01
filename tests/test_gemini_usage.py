@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import runpy
 import shutil
 import sqlite3
 import tempfile
@@ -380,6 +381,36 @@ class AntigravityRobustnessTests(unittest.TestCase):
         conn.commit()
         conn.close()
         return str(path)
+
+    def test_standalone_acp_tokens_are_discovered_without_subscription_attribution(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {
+            "HOME": tmp, "USERPROFILE": tmp, "T3CODE_HOME": "", "TOKEI_GEMINI_DIR": "",
+            "TOKEI_ANTIGRAVITY_DIR": "",
+        }):
+            collector = runpy.run_path(USAGE.__file__)
+            gemini = Path(tmp, ".gemini")
+            directory = gemini / "antigravity-acp" / "conversations"
+            db = directory / "session.db"
+            step = self._step(int(datetime.now().timestamp()), inp=30, out=8, cached=4, thoughts=0)
+            self._write_db([step], path=db, cascade_id="shared")
+            shutil.copy2(db, directory / "conversation_summaries.db")
+            cache = {}
+            bounds = collector["range_bounds"]()
+            scan = collector["scan_gemini"]
+            self.assertEqual(collector["_gemini_session_files"](), [str(db.resolve())])
+            usage = scan(bounds, cache)["ranges"]["all"]
+            self.assertEqual((usage["in"], usage["cached"], usage["out"]), (34, 4, 8))
+            self.assertEqual(usage["sessions"], {"shared"})
+            self.assertEqual(collector["_remember_antigravity_quota_usage"](cache["gemini"]), {})
+
+            native = gemini / "antigravity-cli" / "conversations"
+            native.mkdir(parents=True)
+            shutil.copy2(db, native / "renamed.db")
+            usage = scan(bounds, cache)["ranges"]["all"]
+            self.assertEqual((usage["in"], usage["cached"], usage["out"]), (34, 4, 8))
+            self.assertEqual(usage["sessions"], {"shared"})
+            rows = collector["_remember_antigravity_quota_usage"](cache["gemini"])
+            self.assertEqual([row[2:] for row in rows.values()], [[34, 8, 4, 0]])
 
     def test_t3_profiles_merge_with_native_sessions_and_keep_archived_usage(self):
         with tempfile.TemporaryDirectory() as tmp:

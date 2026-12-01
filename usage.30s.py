@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# TOKEI_COLLECTOR_REVISION=27
+# TOKEI_COLLECTOR_REVISION=28
 # <bitbar.title>AI Usage Bar</bitbar.title>
 # <bitbar.version>v0.1</bitbar.version>
 # <bitbar.author>local</bitbar.author>
@@ -179,6 +179,7 @@ CODEX_AUTH = os.path.join(HOME, ".codex", "auth.json")
 CODEX_CONFIG = os.path.join(HOME, ".codex", "config.toml")
 GEMINI_DIR = os.path.join(HOME, ".gemini", "tmp")
 ANTIGRAVITY_DIR = os.path.join(HOME, ".gemini", "antigravity-cli", "conversations")
+ANTIGRAVITY_ACP_DIR = os.path.join(HOME, ".gemini", "antigravity-acp", "conversations")
 GEMINI_DIRS = _path_candidates(
     "TOKEI_GEMINI_DIR", GEMINI_DIR,
     ANTIGRAVITY_DIR,
@@ -5767,6 +5768,7 @@ def _codex_quota_values(limits, now_epoch=None, consumed=None):
 # - Gemini CLI: ~/.gemini/tmp/<projectHash>/chats/{session-*.json,session-*.jsonl,<parent>/*.jsonl}
 #   assistant 行 type=="gemini",tokens={input,output,cached,thoughts,total}
 # - Antigravity CLI: ~/.gemini/antigravity-cli/conversations/<uuid>.db
+# - Standalone Antigravity ACP: ~/.gemini/antigravity-acp/conversations/<uuid>.db
 # - T3 Code ACP: <T3 home>/userdata/providers/antigravity/<profile>/antigravity-acp/conversations/<uuid>.db
 #   gen_metadata 表存储 protobuf 逐步生成指标(包含 input, output, cached, thoughts, model, start_time)
 def _t3_antigravity_db_files():
@@ -5786,6 +5788,8 @@ def _t3_antigravity_db_files():
 
 def _gemini_session_files():
     files = list(_t3_antigravity_db_files())
+    files.extend(path for path in glob.iglob(os.path.join(glob.escape(ANTIGRAVITY_ACP_DIR), "*.db"))
+                 if not os.path.islink(path))
     roots = _path_candidates("TOKEI_GEMINI_DIR", GEMINI_DIR, *GEMINI_DIRS)
     patterns = []
     for root in roots:
@@ -20808,9 +20812,12 @@ def _remember_antigravity_quota_usage(file_cache, now=None):
     """
     now = int(datetime.now().timestamp()) if now is None else now
     selected = {}
+    # Standalone ACP records identify token usage but do not identify a subscription.
+    acp_dir = os.path.normcase(os.path.realpath(ANTIGRAVITY_ACP_DIR))
     for path, entry in (file_cache or {}).items():
         if (not str(path).endswith(".db") or not isinstance(entry, dict)
-                or entry.get("rank") != 3 or entry.get("v") != _GEMINI_PARSE_VERSION):
+                or entry.get("rank") != 3 or entry.get("v") != _GEMINI_PARSE_VERSION
+                or os.path.normcase(os.path.dirname(path)) == acp_dir):
             continue
         sid = str(entry.get("sid") or os.path.basename(path))
         rank = (str(entry.get("updated") or ""), int(entry.get("mtime", 0)))

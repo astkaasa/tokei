@@ -207,8 +207,9 @@ chmod +x ~/.tokei/tokei-sync.sh
 | 工具 | 日志路径 |
 |------|----------|
 | Claude Code | `~/.claude/projects/<proj>/<session>.jsonl` |
-| Codex CLI | `~/.codex/sessions/YYYY/MM/DD/*.jsonl` |
+| Codex CLI / Codex ACP | `~/.codex/{sessions,archived_sessions}/**/rollout-*.jsonl[.zst]`。ACP 适配器写入这些目录的 Token 计入 Codex 卡片。 |
 | Gemini / Antigravity CLI | `~/.gemini/antigravity-cli/conversations/*.db`、`~/.gemini/gemini-cli/conversations/*.json`、`${T3CODE_HOME:-~/.t3}/userdata/providers/antigravity/*/antigravity-acp/conversations/*.db` |
+| Antigravity ACP | `~/.gemini/antigravity-acp/conversations/*.db`。会话库中记录的 Token 计入 Gemini / Antigravity，同一会话只统计一次。 |
 | Cursor | `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` 登录态 + Cursor usage summary / usage-events API（卡片默认关闭） |
 | Zed | `~/.config/zed/settings.json` + Zed Keychain 登录态 + Cloud API（卡片默认关闭） |
 | Sub2API | macOS Keychain API Key + 自定义 Base URL 的 `/v1/usage`（卡片默认关闭） |
