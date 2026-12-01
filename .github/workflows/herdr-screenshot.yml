@@ -1,12 +1,12 @@
 name: Herdr native screenshots
 on:
+  workflow_dispatch:
   push:
-    tags: ['herdr-screenshot/**', 'herdr-artifact/*']
+    tags: ['herdr-screenshot/**']
 permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == 'astkaasa/tokei' && startsWith(github.ref_name, 'herdr-screenshot/')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -56,31 +56,3 @@ jobs:
         with:
           name: native-screenshots
           path: ${{ runner.temp }}/shots/*.png
-  publish:
-    needs: capture
-    if: always() && github.repository == 'astkaasa/tokei' && (needs.capture.result == 'success' || startsWith(github.ref_name, 'herdr-artifact/'))
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v6
-      - id: source
-        run: |
-          run=$GITHUB_RUN_ID
-          if [[ "$GITHUB_REF_NAME" == herdr-artifact/* ]]; then run="${GITHUB_REF_NAME#*/}"; fi
-          [[ "$run" =~ ^[0-9]+$ ]]
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        with:
-          name: native-screenshots
-          path: herdr/screenshots
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.source.outputs.run }}
-      - name: Publish screenshots for review
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- herdr/screenshots/*.png
-          git commit -m "Capture Herdr status bar and token panel with sample data"
-          git push origin "HEAD:refs/tags/herdr-preview/$GITHUB_RUN_ID"

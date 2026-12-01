@@ -2,6 +2,12 @@
 
 在 Herdr 当前布局底部显示 Codex、agy（Antigravity）、OpenCode、Pi 和 Cursor 的今日 Token。点状态栏切换今日、昨日、本周、上周、本月和本年，查看各 Agent 的精确用量。周一是每周的第一天，日期按本机时区计算。
 
+以下为 Herdr 0.1.18 的实际窗口截图，使用示例会话。状态栏显示缩写，详情显示精确数值。
+
+![底部状态栏显示 Codex 13K、agy 0、OpenCode 0、Pi 8K，Cursor 暂无读数](screenshots/status.png)
+
+![今日的 Token 详情，Codex 12,840、Pi 8,320，可用合计 21,160](screenshots/panel.png)
+
 ## 安装
 
 需要 Herdr App 和 Python 3。用启动 Herdr 的系统用户执行以下命令。
